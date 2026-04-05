@@ -1,0 +1,498 @@
+---
+title: "Data Preparation Report: [Project Name]"
+subtitle: "Variable Codebook & Processing Documentation"
+date: "`r format(Sys.time(), '%d %B %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: hide
+    df_print: kable
+---
+
+<!-- ==========================================================================
+  REPORT TEMPLATE — R Data Preparation Skill
+  ---------------------------------------------------------------------------
+  This is the canonical template. When generating a report for a specific
+  project, replace all [PLACEHOLDER] values and adapt sections to fit the
+  actual variables and transformations. Delete sections that do not apply
+  (e.g., "Joins & Merges" if there is only one data source).
+  ========================================================================== -->
+
+```{r setup, include=FALSE}
+# ==============================================================================
+# Setup: Libraries, data reading, and full preparation pipeline
+# ==============================================================================
+# This chunk runs silently. All objects created here are available to the
+# report chunks below. The code here must mirror the .R script exactly.
+
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center"
+)
+
+# --- Libraries ----------------------------------------------------------------
+library(tidyverse)
+library(knitr)
+library(kableExtra)
+library(openxlsx)
+# library(foreign)
+# library(labelled)
+# library(janitor)
+# library(psych)
+
+# --- Read raw data ------------------------------------------------------------
+# [REPLACE with actual file path and read function]
+# project_dat.ori <- read.csv(file = ".//data//raw//dataset.csv",
+#                             header = TRUE)
+# colnames(project_dat.ori) <- make.names(names = colnames(project_dat.ori),
+#                                         unique = TRUE)
+
+# --- Capture pre-cleaning dimensions -----------------------------------------
+n_rows_raw <- nrow(project_dat.ori)
+n_cols_raw <- ncol(project_dat.ori)
+
+# --- Initial cleaning ---------------------------------------------------------
+# project_dat <- project_dat.ori %>%
+#   dplyr::mutate(
+#     across(where(is.character), .fns = function(x) {
+#       x <- trimws(x = x, which = "both")
+#       x <- stringr::str_squish(x)
+#       x <- na_if(x = x, y = "")
+#       return(x)
+#     })
+#   )
+
+# --- Renaming & Recoding -----------------------------------------------------
+# [PASTE the full rename + mutate pipeline from the .R script here]
+
+# --- Capture post-cleaning dimensions ----------------------------------------
+n_rows_clean <- nrow(project_dat)
+n_cols_clean <- ncol(project_dat)
+n_rows_removed <- n_rows_raw - n_rows_clean
+```
+
+# Dataset Overview {.tabset}
+
+This report documents the complete data preparation pipeline for the
+**[Project Name]** dataset. Every transformation applied to the raw data is
+recorded here for transparency, traceability, and reproducibility.
+
+```{r dataset-overview}
+overview_df <- data.frame(
+  Metric = c(
+    "Source file",
+    "File format",
+    "Date read",
+    "Observations (raw)",
+    "Variables (raw)",
+    "Observations (final)",
+    "Variables (final)",
+    "Observations removed",
+    "Key identifier(s)"
+  ),
+  Value = c(
+    "[FILE PATH]",
+    "[csv / xlsx / sav]",
+    format(Sys.time(), "%d %B %Y"),
+    format(n_rows_raw, big.mark = ","),
+    n_cols_raw,
+    format(n_rows_clean, big.mark = ","),
+    n_cols_clean,
+    paste0(n_rows_removed, " (", round(n_rows_removed / n_rows_raw * 100, 1), "%)"),
+    "[e.g., ResponseID]"
+  )
+)
+
+kable(overview_df, col.names = c("Metric", "Value"), align = "ll") %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE,
+    position = "left"
+  )
+```
+
+# Variable Dictionary
+
+The table below documents every variable in the final processed dataset. Variables
+are grouped by thematic section, matching the structure of the preparation script.
+
+```{r variable-dictionary}
+# ---------------------------------------------------------------------------
+# Build the variable dictionary programmatically from the final dataset.
+# Adapt the grouping column ("Section") to match your project's variables.
+# ---------------------------------------------------------------------------
+var_dict <- data.frame(
+  Variable = colnames(project_dat),
+  stringsAsFactors = FALSE
+) %>%
+  dplyr::rowwise() %>%
+  dplyr::mutate(
+    Type = class(project_dat[[Variable]])[1],
+    Missing_n = sum(is.na(project_dat[[Variable]])),
+    Missing_pct = round(Missing_n / nrow(project_dat) * 100, 1),
+    Levels_Range = dplyr::case_when(
+      is.factor(project_dat[[Variable]]) ~
+        paste(levels(project_dat[[Variable]]), collapse = " | "),
+      is.numeric(project_dat[[Variable]]) ~
+        paste0("[", min(project_dat[[Variable]], na.rm = TRUE),
+               ", ",  max(project_dat[[Variable]], na.rm = TRUE), "]"),
+      TRUE ~ "--"
+    )
+  ) %>%
+  dplyr::ungroup() %>%
+  dplyr::mutate(
+    # --- Assign suffix role ---
+    Role = dplyr::case_when(
+      stringr::str_ends(Variable, "\\.Ori")   ~ "Original",
+      stringr::str_ends(Variable, "\\.Text")  ~ "Recoded (factor)",
+      stringr::str_ends(Variable, "\\.Num")   ~ "Recoded (numeric)",
+      stringr::str_ends(Variable, "\\.Coded") ~ "Ordinal numeric",
+      stringr::str_ends(Variable, "\\.Date")  ~ "Date",
+      TRUE                                    ~ "Other / Derived"
+    ),
+    Missing = paste0(Missing_n, " (", Missing_pct, "%)")
+  ) %>%
+  dplyr::select(Variable, Type, Role, Levels_Range, Missing)
+
+# --- Render the table ---------------------------------------------------------
+# [OPTIONAL] Use kableExtra::pack_rows() to group by section. Example:
+#   kable(...) %>% pack_rows("Demographics", 1, 6) %>%
+#                  pack_rows("Attitudes", 7, 14)
+
+if (nrow(var_dict) > 20) {
+  kable(var_dict,
+        col.names = c("Variable", "Type", "Role", "Levels / Range", "Missing (n / %)"),
+        align = "llllr") %>%
+    kable_styling(
+      bootstrap_options = c("striped", "hover", "condensed"),
+      full_width = TRUE
+    ) %>%
+    scroll_box(height = "500px")
+} else {
+  kable(var_dict,
+        col.names = c("Variable", "Type", "Role", "Levels / Range", "Missing (n / %)"),
+        align = "llllr") %>%
+    kable_styling(
+      bootstrap_options = c("striped", "hover", "condensed"),
+      full_width = TRUE
+    )
+}
+```
+
+# Preprocessing Steps
+
+## Initial Cleaning
+
+Whitespace trimming and blank-to-NA conversion were applied to all character
+columns immediately after reading the raw data.
+
+- **Whitespace**: Leading/trailing whitespace removed with `trimws()`; internal
+  multiple spaces collapsed with `stringr::str_squish()`
+- **Blank strings**: Empty strings (`""`) converted to `NA` via `dplyr::na_if()`
+- **Scope**: All `character`-type columns
+
+```{r cleaning-impact, eval=FALSE}
+# [OPTIONAL] Show the number of NA values introduced by cleaning:
+# blanks_introduced <- sum(is.na(project_dat)) - sum(is.na(project_dat.ori))
+# cat("Blank-to-NA conversions:", blanks_introduced, "\n")
+```
+
+## Values Treated as Missing Before Type Conversion
+
+The following original values were identified as incompatible with the target
+type and were explicitly recoded to `NA` **before** type conversion, to avoid
+silent coercion warnings and ensure traceability.
+
+```{r values-treated-as-missing, eval=FALSE}
+# [REPLACE with actual table of pre-conversion NA recodings]
+# Example:
+# preconv_na_df <- data.frame(
+#   Variable      = c("Revenue.Ori", "Revenue.Ori", "Score.Ori"),
+#   Original_Value = c("refused", "not applicable", "n/a"),
+#   Target_Type    = c("numeric", "numeric", "numeric"),
+#   Count          = c(12, 3, 7)
+# )
+# kable(preconv_na_df,
+#       col.names = c("Variable", "Original Value", "Target Type", "Count"),
+#       align = "llll") %>%
+#   kable_styling(
+#     bootstrap_options = c("striped", "hover", "condensed"),
+#     full_width = FALSE,
+#     position = "left"
+#   )
+```
+
+## Variable Renaming
+
+Raw column codes were renamed to descriptive names with the `.Ori` suffix to
+preserve the original values.
+
+```{r rename-map, eval=FALSE}
+# [REPLACE with actual rename mapping — build programmatically if possible]
+# Example:
+# rename_map <- data.frame(
+#   Original = c("Q1", "Q2", "Q3"),
+#   Renamed  = c("Gender.Ori", "Age.Ori", "Education.Ori")
+# )
+# kable(rename_map) %>%
+#   kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+#                 full_width = FALSE)
+```
+
+## Demographic Recoding
+
+<!-- [REPLACE with actual demographic variables and their recoding logic] -->
+
+```{r demo-recode-example, eval=FALSE}
+# Example frequency table after recoding:
+# table(project_dat$Gender.Text, useNA = "ifany")
+```
+
+## Likert Scale Recoding
+
+All Likert-type items (ordered frequency, agreement, intensity, and satisfaction
+scales) are recoded using two suffixes:
+
+- **`.Num`** — preserves the **original coding** from the source dataset (e.g.,
+  1–5 if the raw data codes are 1–5, 0–3 if already 0-based). This is the
+  primary analytical variable and is used in composite totals and thresholds.
+- **`.Rescaled0.Num`** — provides a **0-based rescaling** (via
+  `as.integer(.Text) - 1L`) for item-level psychometric analyses where a true
+  zero is meaningful. This variant is only generated when the original coding
+  does **not** already start at 0.
+
+**Convention applied:**
+- `.Text` factor is created first (from `.Ori` or from the raw column)
+- `.Num` takes the raw integer value directly (`as.integer(raw_column)`)
+- `.Rescaled0.Num` = `as.integer(.Text) - 1L` (only when original coding ≥ 1)
+- The `.Ori` archive is never modified
+
+**Variables with original coding preserved** in this dataset:
+
+<!-- [REPLACE with actual list of Likert items and their ranges] -->
+
+| Variable | Scale | `.Num` Range | `.Rescaled0.Num` Range | Labels (low → high) |
+|---|---|---|---|---|
+| `[Item].Text` | [Scale name] | 1–[N] | 0–[N-1] | "[Lowest label]" → "[Highest label]" |
+
+```{r likert-recode-check, eval=FALSE}
+# Verify .Num matches original coding: should equal raw column values
+project_dat %>%
+  dplyr::select(ends_with(".Num")) %>%
+  # Manually check variables expected to be Likert:
+  # dplyr::select(Item_A.Num, Item_B.Num, Item_C.Num) %>%
+  summary()
+
+# Cross-check: .Rescaled0.Num should equal as.integer(.Text) - 1
+# Example for one item:
+# all(project_dat$Item_A.Rescaled0.Num == as.integer(project_dat$Item_A.Text) - 1L, na.rm = TRUE)
+```
+
+**Variables NOT recoded** (leave raw coding, no `.Rescaled0.Num`):
+- Continuous measurements (age, income, financial metrics)
+- Binary 0/1 items (already start at 0)
+- Counts, totals, and composite scores
+- Variables with meaningful numeric anchors (e.g., VAS 0–100)
+- Items whose original coding already starts at 0 (`.Num` already 0-based)
+
+## Composite Index Construction
+
+<!-- [REPLACE with actual composite definitions, items, and Cronbach's alpha] -->
+
+```{r composites-summary, eval=FALSE}
+# [OPTIONAL] Show composite descriptive statistics:
+# project_dat %>%
+#   dplyr::select(ends_with("_Scale")) %>%
+#   summary()
+```
+
+## Derived Variables
+
+Derived variables (e.g., business risk categories, composite flags, binary
+risk indicators) are computed from `.Num` or `.Text` columns only — never
+from `.Ori` archives.
+
+**Key coding rules applied throughout:**
+
+1. **Source column hierarchy**: Derive from `.Text` for label-based conditions
+   (e.g., `Gender.Text == "Male"`); derive from `.Num` for numeric thresholds
+   (e.g., `Income.Num >= 100000`).
+2. **Explicit `case_when` arms**: Every FAIL and PASS condition is stated
+   explicitly. `TRUE ~ NA_integer_` catches only genuinely unexpected values —
+   `TRUE ~ 0L` is never used as a silent default.
+3. **No inline type casts**: Where a type conversion is needed (e.g.,
+   `as.numeric()`), a named `.Num` column is created first and then referenced
+   in the derivation expression.
+4. **Bracketed arithmetic**: Division or multiplication mixed with relational
+   operators is always wrapped in parentheses, e.g.,
+   `(Length.Num / Time.Num) >= 1.0`.
+
+<!-- [REPLACE with actual list of derived variables below] -->
+
+| Derived Variable | Source Variables | Rule Summary |
+|---|---|---|
+| `[DerivedVar].Text` | `[Source].Num` | [Brief description of logic] |
+
+```{r derived-vars-check, eval=FALSE}
+# Spot-check: verify derived variables match expected value distributions
+# table(project_dat$DerivedVar.Text, useNA = "ifany")
+# table(project_dat$DerivedVar.Num, useNA = "ifany")
+```
+
+## Logic Adjustments (Coding Notes)
+
+This section documents every deliberate deviation from an instrument's published
+scoring definition. A deviation is required — and must be recorded here — whenever
+the `case_when` arm used in the code differs from the literal condition stated in
+the instrument manual. The most common cause is **floating-point range gaps**:
+when adjacent arms use `>= upper_bound` and `<= lower_bound`, values strictly
+between the two representations (e.g., 11.19 < x < 11.20) fall silently to `NA`.
+The fix (using `< upper_bound` for the final arm) is practically inconsequential
+but deviates from the printed table and must be auditable.
+
+**Each entry must include:**
+
+| Field | Description |
+|---|---|
+| Variable | The derived `.Num` column affected |
+| Instrument definition | The condition as written in the scoring manual/image |
+| Code used | The actual condition coded in the script |
+| Gap / reason | Why the deviation was necessary |
+| Business impact | Why the difference is negligible |
+
+<!-- [REPLACE the example row(s) below with the actual adjustments for this project] -->
+
+```{r logic-adjustments-table}
+logic_adj <- data.frame(
+  Variable = c(
+    "UXB_Checkout.Num",
+    "UXB_Search.Num"
+  ),
+  Instrument_Definition = c(
+    "<= 11.19 sec = 4 pts",
+    "<= 4.81 sec = 4 pts"
+  ),
+  Code_Used = c(
+    "Checkout_Time.Num < 11.20 ~ 4L",
+    "UXB_Search_Best_Time.Num < 4.82 ~ 4L"
+  ),
+  Reason = c(
+    "Gap 11.19 < x < 11.20 would score as NA under <= 11.19; < 11.20 closes it",
+    "Gap 4.81 < x < 4.82 would score as NA under <= 4.81; < 4.82 closes it"
+  ),
+  Business_Impact = c(
+    "< 0.01 sec difference; no change in business interpretation",
+    "< 0.01 sec difference; no change in business interpretation"
+  ),
+  stringsAsFactors = FALSE
+)
+
+kable(
+  logic_adj,
+  col.names = c("Variable", "Instrument Definition", "Code Used",
+                "Reason for Deviation", "Business Impact"),
+  align = "lllll"
+) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = TRUE
+  )
+```
+
+> **Audit note:** All variables listed above have an accompanying `# WARNING:`
+> comment in the preparation script at the point of the adjusted condition.
+> The number of rows affected by each gap closure can be verified by cross-checking
+> the `# WARNING:` comment location in the script against the raw data distribution.
+
+## Joins & Merges
+
+<!-- [REPLACE or DELETE: only include if multiple data sources were merged] -->
+
+# Data Quality & Diagnostics
+
+## Missing Data Summary
+
+```{r missing-summary}
+missing_df <- data.frame(
+  Variable = colnames(project_dat),
+  stringsAsFactors = FALSE
+) %>%
+  dplyr::rowwise() %>%
+  dplyr::mutate(
+    Missing_n   = sum(is.na(project_dat[[Variable]])),
+    Missing_pct = round(Missing_n / nrow(project_dat) * 100, 1)
+  ) %>%
+  dplyr::ungroup() %>%
+  dplyr::filter(Missing_n > 0) %>%
+  dplyr::arrange(desc(Missing_pct)) %>%
+  dplyr::mutate(
+    Flag = ifelse(Missing_pct >= 10, ">> HIGH", "")
+  )
+
+if (nrow(missing_df) > 0) {
+  kable(missing_df,
+        col.names = c("Variable", "Missing (n)", "Missing (%)", "Flag"),
+        align = "lrrr") %>%
+    kable_styling(
+      bootstrap_options = c("striped", "hover", "condensed"),
+      full_width = FALSE,
+      position = "left"
+    )
+} else {
+  cat("No missing values detected in the final dataset.")
+}
+```
+
+## Observations Removed
+
+<!-- [REPLACE with actual filtering details, or state "No observations removed"] -->
+
+- **Filtering criteria**: [e.g., removed test/preview responses, incomplete surveys]
+- **Count removed**: `r n_rows_removed` observations
+- **Remaining**: `r format(n_rows_clean, big.mark = ",")` observations
+
+## Duplicate Check
+
+```{r duplicate-check, eval=FALSE}
+# [REPLACE with actual ID column]
+# n_dupes <- sum(duplicated(project_dat$ResponseID))
+# cat("Duplicate IDs found:", n_dupes, "\n")
+```
+
+## Value Anomalies
+
+<!-- [REPLACE or DELETE: document any unexpected values found during recoding] -->
+
+- [e.g., "3 entries had 'Stronlgy Agree' — matched to 'Strongly Agree' after trimming"]
+- [e.g., "2 responses had age = 0 — retained but flagged for analyst review"]
+
+# Assumptions & Limitations
+
+<!-- [REPLACE with project-specific assumptions and limitations] -->
+
+- **Likert 0-based coding**: All Likert-type `.Num` columns are coded to start
+  from 0. This does not affect the `.Text` factor labels or the `.Ori` archive.
+  Composite score totals and category cut-offs are defined relative to the
+  0-based scale.
+- **Interval assumption**: Likert-type items are treated as interval-level data
+  for composite mean computation. This is standard practice in survey research
+  but remains a simplifying assumption.
+- **Missing data mechanism**: Missing values are assumed to be Missing Completely
+  At Random (MCAR). No imputation was performed.
+- **Outlier treatment**: No outlier detection or treatment was applied. All
+  variables retain their full observed range.
+- **Scope**: This script covers data preparation only. Statistical analysis,
+  visualization, and modeling are performed in separate scripts.
+
+# Session Information
+
+```{r session-info}
+sessionInfo()
+```

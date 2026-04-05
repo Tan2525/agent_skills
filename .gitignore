@@ -1,0 +1,13 @@
+# Ignore .txt files
+*.txt
+
+# Ignore .html files
+*.html
+
+# Ignore .json files
+*.json
+
+# Ignore irrelevant folders
+find-skills/
+microsoft-foundry/
+pptx/
